@@ -819,6 +819,15 @@ def test_blocked_nocap_metadata_directory_is_reported_only(workspace, engagement
     workspace.add_event(engagement, "WEB01", "info", "Writes still save")
 
 
+def test_obstructed_route_hint_quotes_the_target(workspace, engagement):
+    workspace.add_target(engagement, "WEB EAST", "192.0.2.10")
+    (engagement / "captures/WEB EAST").write_text("stray\n")
+    assert workspace.capture_route_problems(engagement) == [
+        "WEB EAST capture route is not a directory: captures/WEB EAST; "
+        "move the file aside or run tm target update 'WEB EAST' route NEW"
+    ]
+
+
 def _legacy_nocap_target(workspace, engagement):
     """A target named .nocap, as TACMUX accepted before the name was reserved."""
     workspace.add_target(engagement, "LEGACY", "192.0.2.10")

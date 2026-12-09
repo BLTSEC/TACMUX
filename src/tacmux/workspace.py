@@ -1602,7 +1602,7 @@ class Workspace:
                 continue  # a linked route; validate reports it
             if path.exists() and not path.is_dir():
                 fix = (
-                    f"; move the file aside or run tm target update {target} route NEW"
+                    f"; move the file aside or run tm target update {shlex.quote(target)} route NEW"
                     if target
                     else "; move the file aside"
                 )
