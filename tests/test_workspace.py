@@ -828,6 +828,17 @@ def test_obstructed_route_hint_quotes_the_target(workspace, engagement):
     ]
 
 
+def test_rename_leaves_a_file_blocked_route_behind(workspace, engagement):
+    workspace.add_target(engagement, "OLD", "192.0.2.10")
+    (engagement / "captures/OLD").write_text("stray\n")
+
+    workspace.rename_target(engagement, "OLD", "NEW")
+    assert workspace.target_details(engagement, "NEW")["Capture Route"][0] == "NEW"
+    assert (engagement / "captures/OLD").read_text() == "stray\n"
+    assert not (engagement / "captures/NEW").exists()
+    assert workspace.capture_route_problems(engagement) == []
+
+
 def _legacy_nocap_target(workspace, engagement):
     """A target named .nocap, as TACMUX accepted before the name was reserved."""
     workspace.add_target(engagement, "LEGACY", "192.0.2.10")

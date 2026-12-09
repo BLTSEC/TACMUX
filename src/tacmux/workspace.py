@@ -934,7 +934,8 @@ class Workspace:
                     updated = sitrep.set_detail(updated, new, "Capture Route", new)
                     old_capture = self._contained(root, "captures", old)
                     new_capture = self._contained(root, "captures", new)
-                    if old_capture.exists():
+                    # Move only a real route directory; a stray file stays put.
+                    if old_capture.is_dir():
                         if new_capture.exists():
                             raise ConflictError(
                                 "capture route already exists for renamed target: "
