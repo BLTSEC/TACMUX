@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 3.4.14 — 2026-12-09
+
 ### Changed
 
 - `tacmux health` requires NOCAP 2.3.3 or newer, which validates the whole
