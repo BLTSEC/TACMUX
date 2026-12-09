@@ -21,6 +21,9 @@
 - Renaming a legacy `.nocap` target gives it a new route and leaves
   `captures/.nocap` untouched. Captures recorded there before NOCAP 2.3.1 stay
   readable with `cap inspect ID`; TACMUX explains why it will not attach them.
+- Renaming a target whose route is blocked by a regular file leaves the file
+  where it is and gives the target a fresh route, instead of moving the file
+  to the new name.
 
 ## 3.4.13 — 2026-11-23
 
