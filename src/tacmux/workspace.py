@@ -99,6 +99,11 @@ def validate_confirmation_component(value: str, field: str) -> str:
     return result
 
 
+# "engagement" and "ops" are TACMUX's own scopes; ".nocap" is NOCAP's metadata
+# directory under captures/, which NOCAP refuses as a route.
+RESERVED_TARGET_NAMES = frozenset({"engagement", "ops", ".nocap"})
+
+
 def validate_target_name(value: str) -> str:
     return validate_confirmation_component(
         validate_name(value, "target name"), "target name"
@@ -623,6 +628,17 @@ class Workspace:
         problems = self.validate(root, updated)
         if problems and not allow_reference_problems:
             raise ValidationError("; ".join(problems))
+        try:
+            existing = set(self.capture_route_problems(root, previous))
+        except (TacmuxError, KeyError, ValueError):
+            existing = set()
+        added = [
+            problem
+            for problem in self.capture_route_problems(root, updated)
+            if problem not in existing
+        ]
+        if added:
+            raise ValidationError("; ".join(added))
         path = self.sitrep_path(root)
         try:
             current = path.read_text(encoding="utf-8")
@@ -764,7 +780,7 @@ class Workspace:
 
     def add_target(self, root: Path, name: str, endpoint: str) -> str:
         name = validate_target_name(name)
-        if name.casefold() in {"engagement", "ops"}:
+        if name.casefold() in RESERVED_TARGET_NAMES:
             raise ValidationError(f"reserved target name: {name}")
         endpoint = validate_value(endpoint, "endpoint")
         with self.locked(root):
@@ -869,7 +885,7 @@ class Workspace:
     def rename_target(self, root: Path, old: str, new: str) -> str:
         old = self.canonical_target(root, old)
         new = validate_target_name(new)
-        if new.casefold() in {"engagement", "ops"}:
+        if new.casefold() in RESERVED_TARGET_NAMES:
             raise ValidationError(f"reserved target name: {new}")
         if new.casefold() in {
             name.casefold()
@@ -905,7 +921,16 @@ class Workspace:
                     new,
                     heading_already_changed=heading_already_changed,
                 )
-                if not route_has_files and route == old:
+                if route.casefold() == ".nocap":
+                    # Left over from before .nocap was reserved. That directory
+                    # is NOCAP's shared metadata: assign a new route, move nothing.
+                    if self._contained(root, "captures", new).exists():
+                        raise ConflictError(
+                            "capture route already exists for renamed target: "
+                            f"captures/{new}"
+                        )
+                    updated = sitrep.set_detail(updated, new, "Capture Route", new)
+                elif not route_has_files and route == old:
                     updated = sitrep.set_detail(updated, new, "Capture Route", new)
                     old_capture = self._contained(root, "captures", old)
                     new_capture = self._contained(root, "captures", new)
@@ -1303,6 +1328,12 @@ class Workspace:
             raise ValidationError(f"capture evidence is missing: {record.path}")
         expected = route.rstrip("/") + "/"
         if not record.path.startswith(expected):
+            if relative.parts[0].casefold() == ".nocap":
+                raise ValidationError(
+                    f"capture {record.identifier} was recorded inside NOCAP's metadata "
+                    "directory, before TACMUX reserved .nocap; it stays readable "
+                    f"with cap inspect {record.identifier}, but TACMUX cannot attach it"
+                )
             raise ValidationError(
                 f"latest capture belongs to another route: {record.path}"
             )
@@ -1530,6 +1561,52 @@ class Workspace:
             path = self._contained(root, "credentials", name)
             if not path.is_file() or path.read_text(encoding="utf-8") != content:
                 problems.append(f"credentials/{name} is stale; run tm sitrep sync")
+        return problems
+
+    def capture_route_problems(self, root: Path, text: str | None = None) -> list[str]:
+        """Capture routes NOCAP would refuse.
+
+        `tacmux health` reports these. They never block an unrelated SITREP
+        write: `_commit` rejects only a change that adds one, so an obstructed
+        route or a target left over from before `.nocap` was reserved cannot
+        freeze logging on every other target.
+        """
+        document = self.read(root) if text is None else text
+        problems: list[str] = []
+        metadata = self._contained(root, "captures") / ".nocap"
+        if metadata.exists() and not metadata.is_symlink() and not metadata.is_dir():
+            problems.append(
+                "captures/.nocap is not a directory; NOCAP cannot record any capture "
+                "in this engagement"
+            )
+        routes = [("ops", "")] + [
+            (
+                sitrep.details_map(document, section.name)["Capture Route"][0],
+                section.name,
+            )
+            for section in sitrep.target_sections(document)
+        ]
+        for route, target in routes:
+            if not route:
+                continue
+            owner = f"{target} capture route" if target else "capture route"
+            if route.casefold() == ".nocap":
+                problems.append(
+                    f"{target} uses the reserved capture route {route}, NOCAP's "
+                    f"metadata directory; rename the target to give it a new route"
+                )
+                continue
+            try:
+                path = self._contained(root, "captures", route)
+            except TacmuxError:
+                continue  # a linked route; validate reports it
+            if path.exists() and not path.is_dir():
+                fix = (
+                    f"; move the file aside or run tm target update {target} route NEW"
+                    if target
+                    else "; move the file aside"
+                )
+                problems.append(f"{owner} is not a directory: captures/{route}{fix}")
         return problems
 
     def validate(self, root: Path, text: str | None = None) -> list[str]:

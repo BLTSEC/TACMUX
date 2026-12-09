@@ -102,6 +102,16 @@ def test_review_commit_rejects_reserved_confirmation_delimiter_before_writes(
     assert workspace.targets(engagement) == []
 
 
+def test_review_commit_rejects_nocap_metadata_name_before_writes(workspace, engagement):
+    with pytest.raises(ValidationError, match="reserved name"):
+        create_reviewed_targets(
+            workspace,
+            engagement,
+            [("GOOD", "192.0.2.20"), (".NOCAP", "192.0.2.30")],
+        )
+    assert workspace.targets(engagement) == []
+
+
 def test_review_requires_save_and_final_confirmation(settings, monkeypatch):
     edit_calls = []
 

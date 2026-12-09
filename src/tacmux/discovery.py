@@ -11,7 +11,7 @@ from typing import Sequence
 from .config import Settings
 from .errors import ExternalToolError, ValidationError
 from .interaction import confirm, edit_text
-from .workspace import Workspace, validate_target_name
+from .workspace import RESERVED_TARGET_NAMES, Workspace, validate_target_name
 
 
 def run_host_discovery(network: str) -> str:
@@ -78,7 +78,7 @@ def review_candidates(
         if not separator:
             raise ValidationError(f"candidate line {number} must contain a tab")
         name = validate_target_name(name)
-        if name.casefold() in {"engagement", "ops"}:
+        if name.casefold() in RESERVED_TARGET_NAMES:
             raise ValidationError(f"candidate line {number} uses reserved name: {name}")
         endpoint = endpoint.strip()
         try:
@@ -105,7 +105,8 @@ def create_reviewed_targets(
     workspace: Workspace, root: Path, candidates: Sequence[tuple[str, str]]
 ) -> tuple[list[str], list[str]]:
     for name, _endpoint in candidates:
-        validate_target_name(name)
+        if validate_target_name(name).casefold() in RESERVED_TARGET_NAMES:
+            raise ValidationError(f"candidate uses reserved name: {name.strip()}")
     existing_endpoints = {
         workspace.target_details(root, target)["Endpoint"][0]: target
         for target in workspace.targets(root)

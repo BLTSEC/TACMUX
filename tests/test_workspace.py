@@ -542,6 +542,34 @@ def test_capture_inspection_rejects_another_route(workspace, engagement, monkeyp
         workspace.inspect_capture(engagement, "WEB01")
 
 
+def test_capture_inside_nocap_metadata_names_the_workaround(
+    workspace, engagement, monkeypatch
+):
+    workspace.add_target(engagement, "LEGACY", "192.0.2.10")
+    evidence = engagement / "captures/.nocap/recon"
+    evidence.mkdir(parents=True)
+    (evidence / "scan.txt").write_text("result\n")
+    payload = {
+        "capture": {
+            "id": "capture-7",
+            "status": "completed",
+            "effective_tool": "nmap",
+            "path": ".nocap/recon/scan.txt",
+            "command": "nmap -sV 192.0.2.10",
+        }
+    }
+    monkeypatch.setattr("tacmux.workspace.shutil.which", lambda _name: "/usr/bin/cap")
+    monkeypatch.setattr(
+        "tacmux.workspace.subprocess.run",
+        lambda *args, **kwargs: subprocess.CompletedProcess(
+            args[0], 0, json.dumps(payload), ""
+        ),
+    )
+
+    with pytest.raises(ValidationError, match="cap inspect capture-7"):
+        workspace.inspect_capture(engagement, "LEGACY", "capture-7")
+
+
 def test_image_attachment_rejects_links_and_bad_signatures(
     workspace, engagement, tmp_path
 ):
@@ -732,6 +760,101 @@ def test_confirmation_delimiters_are_reserved(workspace, engagement):
         workspace.confirm_credential(
             engagement, credential, "WEB01", "user", "SMB·ADMIN"
         )
+
+
+@pytest.mark.parametrize("name", ["ops", "Engagement", ".nocap", ".NoCap"])
+def test_reserved_target_names_are_refused(workspace, engagement, name):
+    with pytest.raises(ValidationError, match="reserved target name"):
+        workspace.add_target(engagement, name, "192.0.2.10")
+    workspace.add_target(engagement, "WEB01", "192.0.2.10")
+    with pytest.raises(ValidationError, match="reserved target name"):
+        workspace.rename_target(engagement, "WEB01", name)
+    assert workspace.targets(engagement) == ["WEB01"]
+
+
+@pytest.mark.parametrize("route", [".nocap", ".NOCAP", "ops"])
+def test_capture_route_cannot_name_reserved_directory(workspace, engagement, route):
+    workspace.add_target(engagement, "WEB01", "192.0.2.10")
+    with pytest.raises(ValidationError, match="reserved capture route"):
+        workspace.set_target_detail(engagement, "WEB01", "Capture Route", route)
+    assert workspace.target_details(engagement, "WEB01")["Capture Route"][0] == "WEB01"
+
+
+def test_obstructed_capture_route_is_reported_without_freezing_writes(
+    workspace, engagement
+):
+    workspace.add_target(engagement, "WEB01", "192.0.2.10")
+    workspace.add_target(engagement, "WEB02", "192.0.2.11")
+    (engagement / "captures/WEB01").write_text("stray\n")
+    (engagement / "captures/blocked").write_text("stray\n")
+
+    assert workspace.capture_route_problems(engagement) == [
+        "WEB01 capture route is not a directory: captures/WEB01; "
+        "move the file aside or run tm target update WEB01 route NEW"
+    ]
+    assert workspace.validate(engagement) == []
+    workspace.add_event(engagement, "WEB02", "info", "Unrelated entry saves")
+    workspace.add_event(engagement, "WEB01", "info", "Its own entry saves too")
+    with pytest.raises(ValidationError, match="not a directory: captures/blocked"):
+        workspace.set_target_detail(engagement, "WEB02", "Capture Route", "blocked")
+    with pytest.raises(ValidationError, match="not a directory: captures/blocked"):
+        workspace.add_target(engagement, "blocked", "192.0.2.12")
+    assert workspace.targets(engagement) == ["WEB01", "WEB02"]
+    (engagement / "captures/blocked").unlink()
+    workspace.set_target_detail(engagement, "WEB01", "Capture Route", "WEB01-alt")
+    assert workspace.capture_route_problems(engagement) == []
+
+
+def test_blocked_nocap_metadata_directory_is_reported_only(workspace, engagement):
+    workspace.add_target(engagement, "WEB01", "192.0.2.10")
+    metadata = engagement / "captures/.nocap"
+    if metadata.is_dir():
+        metadata.rmdir()
+    metadata.write_text("not a directory\n")
+
+    assert workspace.capture_route_problems(engagement) == [
+        "captures/.nocap is not a directory; NOCAP cannot record any capture "
+        "in this engagement"
+    ]
+    workspace.add_event(engagement, "WEB01", "info", "Writes still save")
+
+
+def _legacy_nocap_target(workspace, engagement):
+    """A target named .nocap, as TACMUX accepted before the name was reserved."""
+    workspace.add_target(engagement, "LEGACY", "192.0.2.10")
+    workspace.add_target(engagement, "WEB02", "192.0.2.11")
+    (engagement / "targets/LEGACY").rename(engagement / "targets/.nocap")
+    path = workspace.sitrep_path(engagement)
+    text = sitrep.rename_target(path.read_text(), "LEGACY", ".nocap")
+    path.write_text(sitrep.set_detail(text, ".nocap", "Capture Route", ".nocap"))
+
+
+@pytest.mark.parametrize("metadata", [["lock"], []])
+def test_legacy_nocap_target_keeps_shared_metadata_through_rename(
+    workspace, engagement, metadata
+):
+    _legacy_nocap_target(workspace, engagement)
+    nocap = engagement / "captures/.nocap"
+    nocap.mkdir(exist_ok=True)
+    for name in metadata:
+        (nocap / name).write_text("held\n")
+
+    assert workspace.validate(engagement) == []
+    assert (
+        "reserved capture route .nocap"
+        in workspace.capture_route_problems(engagement)[0]
+    )
+    workspace.add_event(engagement, "WEB02", "info", "Unrelated entry saves")
+
+    workspace.rename_target(engagement, ".nocap", "LEGACY")
+    assert workspace.target_details(engagement, "LEGACY")["Capture Route"][0] == (
+        "LEGACY"
+    )
+    assert workspace.capture_route_problems(engagement) == []
+    assert nocap.is_dir()
+    for name in metadata:
+        assert (nocap / name).read_text() == "held\n"
+    assert not (engagement / "captures/LEGACY").exists()
 
 
 def test_target_delete_refuses_history_then_removes_mistake(workspace, engagement):

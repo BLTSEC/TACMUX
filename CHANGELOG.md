@@ -2,6 +2,26 @@
 
 ## Unreleased
 
+### Changed
+
+- `tacmux health` requires NOCAP 2.3.3 or newer, which validates the whole
+  capture route, and names the minimum when the installed version is older.
+- `.nocap`, NOCAP's metadata directory under `captures/`, is reserved as a
+  target name and Capture Route in any letter case. Adding, renaming, host
+  import, and route updates refuse it; import refuses before creating any
+  target.
+
+### Fixed
+
+- A capture route NOCAP would refuse no longer goes unnoticed until capture
+  time. `tacmux health` reports a file where a route's directory belongs, a
+  `captures/.nocap` that is not a directory, and a `.nocap` target created
+  before the reservation, and a change that would add such a route is refused.
+  Existing problems never block notes or logs.
+- Renaming a legacy `.nocap` target gives it a new route and leaves
+  `captures/.nocap` untouched. Captures recorded there before NOCAP 2.3.1 stay
+  readable with `cap inspect ID`; TACMUX explains why it will not attach them.
+
 ## 3.4.13 — 2026-11-23
 
 ### Documentation

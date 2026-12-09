@@ -47,7 +47,7 @@ shell pane you pick.**
   [uv](https://docs.astral.sh/uv/) (installer)
 - `$VISUAL`, `$EDITOR`, or `vi`
 - Optional: Zsh (completion), Nmap (`tm discover nmap`),
-  [NOCAP](https://github.com/BLTSEC/NOCAP) 2.3+ (command captures as evidence),
+  [NOCAP](https://github.com/BLTSEC/NOCAP) 2.3.3+ (command captures as evidence),
   flameshot (screenshots), and penelope (shell logs copied into captures)
 
 ## Install

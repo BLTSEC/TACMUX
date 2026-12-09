@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import os
+
 import pytest
 
 from tacmux import __version__, sitrep
@@ -252,6 +254,25 @@ def test_health_reports_marked_workspace_with_missing_note(
     (engagement / "SITREP.md").unlink()
     assert main(["health"]) == 1
     assert "not a TACMUX v3 engagement" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("version", "accepted"), [("2.3.2", False), ("2.3.3", True), ("2.10.0", True)]
+)
+def test_health_requires_route_safe_nocap(
+    monkeypatch, settings, workspace, tmp_path, capsys, version, accepted
+):
+    _configure(monkeypatch, settings)
+    bin_dir = tmp_path / "fake-bin"
+    bin_dir.mkdir()
+    cap = bin_dir / "cap"
+    cap.write_text(f"#!/bin/sh\necho 'nocap {version}'\n")
+    cap.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{bin_dir}:{os.environ['PATH']}")
+    main(["health"])
+    out = capsys.readouterr().out
+    assert f"nocap {version}" in out
+    assert ("needs NOCAP 2.3.3 or newer" in out) is not accepted
 
 
 def test_cli_credential_first_colon(monkeypatch, settings, workspace, engagement):

@@ -1680,6 +1680,11 @@ def _discover_command(
     return 0
 
 
+# 2.3.3 validates the whole capture route (workspace, target, prefix) as one
+# rule, refusing .nocap, files, and symlink loops before anything is written.
+MIN_NOCAP_VERSION = (2, 3, 3)
+
+
 def _health(settings: Settings, workspace: Workspace, tmux: TmuxService) -> int:
     cap_path = shutil.which("cap")
     cap_ok = True
@@ -1692,9 +1697,12 @@ def _health(settings: Settings, workspace: Workspace, tmux: TmuxService) -> int:
         cap_ok = bool(
             result.returncode == 0
             and match
-            and tuple(map(int, match.groups())) >= (2, 3, 0)
+            and tuple(map(int, match.groups())) >= MIN_NOCAP_VERSION
         )
         cap_detail = result.stdout.strip() if result.returncode == 0 else "unavailable"
+        if not cap_ok:
+            minimum = ".".join(map(str, MIN_NOCAP_VERSION))
+            cap_detail = f"{cap_detail}; TACMUX needs NOCAP {minimum} or newer"
     live_sessions = tmux.sessions()
     hooks_ok = not settings.auto_log or (
         not tmux.legacy_global_autolog_hooks()
@@ -1773,6 +1781,7 @@ def _health(settings: Settings, workspace: Workspace, tmux: TmuxService) -> int:
     for root in workspace.engagement_candidates():
         try:
             problems = workspace.validate(root)
+            problems.extend(workspace.capture_route_problems(root))
             problems.extend(
                 workspace.credential_sync_problems(root, workspace.read(root))
             )
