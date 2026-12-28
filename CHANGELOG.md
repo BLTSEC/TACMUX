@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Fixed
+
+- The package builds with uv 0.13 and 0.14 without downloading an older
+  `uv_build`, so installing offline with a current uv works again.
+
 ## 3.4.14 — 2026-12-09
 
 ### Changed
