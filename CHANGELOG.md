@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 3.4.15 — 2026-12-28
+
 ### Fixed
 
 - The package builds with uv 0.13 and 0.14 without downloading an older
